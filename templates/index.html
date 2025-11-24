@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connect4 - Play against AI</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 600px;
+            width: 100%;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 1.1em;
+        }
+
+        .game-info {
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .board-container {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 30px;
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 8px;
+            background: #1e3a8a;
+            padding: 15px;
+            border-radius: 15px;
+            box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .column {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .cell {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: white;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2em;
+            box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .cell:hover:not(.filled) {
+            transform: scale(1.1);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .cell.filled {
+            cursor: not-allowed;
+        }
+
+        .cell.player1 {
+            background: #ef4444;
+            color: white;
+        }
+
+        .cell.player2 {
+            background: #fbbf24;
+            color: white;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        button {
+            padding: 12px 30px;
+            font-size: 1.1em;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: bold;
+        }
+
+        .btn-new-game {
+            background: #10b981;
+            color: white;
+        }
+
+        .btn-new-game:hover {
+            background: #059669;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .message {
+            text-align: center;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 1.2em;
+            display: none;
+        }
+
+        .message.show {
+            display: block;
+        }
+
+        .message.win {
+            background: #10b981;
+            color: white;
+        }
+
+        .message.lose {
+            background: #ef4444;
+            color: white;
+        }
+
+        .message.tie {
+            background: #6b7280;
+            color: white;
+        }
+
+        .thinking {
+            text-align: center;
+            color: #666;
+            font-style: italic;
+            margin-top: 10px;
+            display: none;
+        }
+
+        .thinking.show {
+            display: block;
+        }
+
+        @media (max-width: 600px) {
+            .cell {
+                width: 45px;
+                height: 45px;
+                font-size: 1.5em;
+            }
+
+            h1 {
+                font-size: 2em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔴 Connect 4 🟡</h1>
+        <p class="subtitle">Play against AI powered by Monte Carlo Tree Search</p>
+        
+        <div class="game-info" id="gameInfo">Your turn! Click a column to drop your piece.</div>
+        <div class="thinking" id="thinking">AI is thinking...</div>
+        
+        <div class="board-container">
+            <div class="board" id="board"></div>
+        </div>
+        
+        <div class="controls">
+            <button class="btn-new-game" onclick="newGame()">New Game</button>
+        </div>
+        
+        <div class="message" id="message"></div>
+    </div>
+
+    <script>
+        let gameBoard = [];
+        let gameOver = false;
+        let currentPlayer = 'human';
+
+        function initBoard() {
+            const board = document.getElementById('board');
+            board.innerHTML = '';
+            
+            // Create 7 columns
+            for (let col = 0; col < 7; col++) {
+                const column = document.createElement('div');
+                column.className = 'column';
+                column.dataset.column = col;
+                
+                // Create 6 cells per column (from top to bottom)
+                for (let row = 0; row < 6; row++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.row = row;
+                    cell.dataset.col = col;
+                    column.appendChild(cell);
+                }
+                
+                column.addEventListener('click', () => makeMove(col));
+                board.appendChild(column);
+            }
+        }
+
+        function updateBoard(board) {
+            gameBoard = board;
+            const cells = document.querySelectorAll('.cell');
+            
+            cells.forEach(cell => {
+                const row = parseInt(cell.dataset.row);
+                const col = parseInt(cell.dataset.col);
+                const value = board[row][col];
+                
+                // Reset cell
+                cell.className = 'cell';
+                cell.textContent = '';
+                
+                if (value === 1) {
+                    cell.className += ' player1 filled';
+                    cell.textContent = '🔴';
+                } else if (value === 2) {
+                    cell.className += ' player2 filled';
+                    cell.textContent = '🟡';
+                }
+            });
+        }
+
+        function makeMove(column) {
+            if (gameOver || currentPlayer !== 'human') {
+                return;
+            }
+
+            fetch('/api/make_move', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    type: 'human',
+                    column: column + 1
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    updateBoard(data.board);
+                    gameOver = data.game_over;
+                    
+                    if (data.game_over) {
+                        handleGameOver(data.winner);
+                    } else if (data.ai_move) {
+                        currentPlayer = 'ai';
+                        document.getElementById('thinking').classList.add('show');
+                        document.getElementById('gameInfo').textContent = 'AI is thinking...';
+                        
+                        // AI move is already made in the response
+                        setTimeout(() => {
+                            updateBoard(data.board);
+                            gameOver = data.game_over;
+                            document.getElementById('thinking').classList.remove('show');
+                            
+                            if (data.game_over) {
+                                handleGameOver(data.winner);
+                            } else {
+                                currentPlayer = 'human';
+                                document.getElementById('gameInfo').textContent = 'Your turn! Click a column to drop your piece.';
+                            }
+                        }, 500);
+                    }
+                } else {
+                    alert(data.error || 'Invalid move');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('An error occurred. Please try again.');
+            });
+        }
+
+        function handleGameOver(winner) {
+            gameOver = true;
+            const messageEl = document.getElementById('message');
+            const gameInfo = document.getElementById('gameInfo');
+            
+            messageEl.classList.add('show');
+            
+            if (winner === 'human') {
+                messageEl.textContent = '🎉 You Win! 🎉';
+                messageEl.className = 'message show win';
+                gameInfo.textContent = 'Congratulations! You won!';
+            } else if (winner === 'ai') {
+                messageEl.textContent = '🤖 AI Wins! 🤖';
+                messageEl.className = 'message show lose';
+                gameInfo.textContent = 'The AI won. Better luck next time!';
+            } else {
+                messageEl.textContent = '🤝 It\'s a Tie! 🤝';
+                messageEl.className = 'message show tie';
+                gameInfo.textContent = 'The game ended in a tie!';
+            }
+        }
+
+        function newGame() {
+            // Reset all game state immediately for better UX
+            gameOver = false;
+            currentPlayer = 'human';
+            
+            // Clear the board visually first
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach(cell => {
+                cell.className = 'cell';
+                cell.textContent = '';
+            });
+            
+            // Hide messages
+            document.getElementById('message').classList.remove('show');
+            document.getElementById('thinking').classList.remove('show');
+            document.getElementById('gameInfo').textContent = 'Starting new game...';
+            
+            fetch('/api/new_game', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    gameOver = false;
+                    currentPlayer = 'human';
+                    updateBoard(data.board);
+                    document.getElementById('message').classList.remove('show');
+                    if (data.ai_first_move) {
+                        document.getElementById('gameInfo').textContent = `AI played first (column ${data.ai_first_move}). Your turn!`;
+                    } else {
+                        document.getElementById('gameInfo').textContent = 'Your turn! Click a column to drop your piece.';
+                    }
+                    document.getElementById('thinking').classList.remove('show');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('An error occurred. Please try again.');
+            });
+        }
+
+        // Initialize game on page load
+        window.onload = function() {
+            initBoard();
+            newGame();
+        };
+    </script>
+</body>
+</html>
+
